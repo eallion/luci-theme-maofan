@@ -1,0 +1,85 @@
+name: Sync upstream and build
+
+on:
+  repository_dispatch:
+    types: [maofan-release]
+  workflow_dispatch:
+    inputs:
+      upstream_tag:
+        description: 'Upstream tag to sync, e.g. v1.3.0'
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Resolve upstream tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.upstream_tag }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "repository_dispatch" ]; then
+            TAG="$DISPATCH_TAG"
+          else
+            TAG="$INPUT_TAG"
+          fi
+          TAG="$(printf '%s' "$TAG" | tr -d '"' | tr -d '\r' | sed 's/^ *//;s/ *$//')"
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::upstream tag must look like v1.3.0; got: $TAG"
+            exit 1
+          fi
+          echo "UPSTREAM_TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Sync main
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/huladabang/luci-theme-maofan.git
+          git fetch upstream "+refs/tags/${UPSTREAM_TAG}:refs/tags/${UPSTREAM_TAG}"
+          git checkout -B main origin/main
+          git merge --no-edit "$UPSTREAM_TAG"
+          git push origin main
+
+      - name: Sync feat/apk
+        run: |
+          set -eu
+          git fetch origin feat/apk
+          git checkout -B feat/apk origin/feat/apk
+          git merge --no-edit main
+          git push origin feat/apk
+
+      - name: Resolve package version
+        id: version
+        run: |
+          PKG_VERSION="$(sed -n 's/^PKG_VERSION:=//p' packages/luci-theme-maofan/Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' packages/luci-theme-maofan/Makefile)"
+          UPSTREAM_BASE="${UPSTREAM_TAG#v}"
+          if [ "$UPSTREAM_BASE" != "${PKG_VERSION%-r*}" ]; then
+            echo "::error::upstream tag $UPSTREAM_TAG does not match package version $PKG_VERSION"
+            exit 1
+          fi
+          echo "tag=v${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch build on feat/apk
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "dispatching build in $GITHUB_REPOSITORY"
+          gh workflow run build-release.yml --ref feat/apk -f "tag=${{ steps.version.outputs.tag }}"

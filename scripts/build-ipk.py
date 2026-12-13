@@ -2,6 +2,7 @@
 """Build architecture-independent opkg packages without an SDK. Native APKs: use SDK Makefiles."""
 from pathlib import Path
 import io
+import re
 import tarfile
 import hashlib
 import time
@@ -9,8 +10,28 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'dist'
 OUT.mkdir(exist_ok=True)
-VERSION = '1.3.0-r1'
 BUILD_MTIME = int(time.time())
+
+
+def package_version():
+	versions = set()
+	releases = set()
+	for makefile in sorted((ROOT / 'packages').glob('*/Makefile')):
+		text = makefile.read_text(encoding='utf-8')
+		version = re.search(r'^PKG_VERSION:=(.+)$', text, re.MULTILINE)
+		release = re.search(r'^PKG_RELEASE:=(.+)$', text, re.MULTILINE)
+		if version:
+			versions.add(version.group(1).strip())
+		if release:
+			releases.add(release.group(1).strip())
+	if len(versions) != 1 or len(releases) != 1:
+		raise SystemExit(
+			f'expected one PKG_VERSION/PKG_RELEASE across packages/*/Makefile, got {versions} / {releases}'
+		)
+	return f'{versions.pop()}-r{releases.pop()}'
+
+
+VERSION = package_version()
 
 DEPS = {
 	'maofan-data': 'ucode, ucode-mod-fs, ucode-mod-ubus, ucode-mod-uci, rpcd',

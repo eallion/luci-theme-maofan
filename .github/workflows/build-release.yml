@@ -3,11 +3,11 @@ name: Build maofan-stun & Release Assets
 on:
   push:
     tags:
-      - 'v*'
+      - 'v*-r*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to upload assets to (optional, e.g. v1.0.0)'
+        description: 'Fork release tag, e.g. v1.3.0-r1 (leave empty for artifact-only build)'
         required: false
         default: ''
 
@@ -19,12 +19,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Zig 0.13.0 (musl cross-compiler)
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.13.0
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/zig.tar.xz" \
+            https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz
+          echo "d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/zig-linux-x86_64-0.13.0" >> "$GITHUB_PATH"
 
       - name: Run unit tests & lint
         run: |
@@ -58,16 +61,53 @@ jobs:
           file release-assets/maofan-stun-linux-*
           ls -lh release-assets/maofan-stun-linux-*
 
-      - name: Build OpenWrt .ipk packages & SHA256SUMS.txt
+      - name: Build OpenWrt .ipk packages
         run: |
           python3 scripts/build-ipk.py
           python3 tests/check_packages.py
           cp dist/*_all.ipk release-assets/
-          (cd release-assets && sha256sum *_all.ipk maofan-stun-linux-* > SHA256SUMS.txt)
+
+      - name: Install apk-tools (OpenWrt 25.12+ package format)
+        run: |
+          mkdir -p tools
+          curl -fsSL --retry 3 --retry-delay 5 \
+            -o tools/apk-tools-static.apk \
+            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.12-r0.apk
+          echo "fcae260cc4d023fa49bb1f525e9acfd784fdce79d1f32aaf2d794835ada02932  tools/apk-tools-static.apk" | sha256sum -c -
+          tar --warning=no-unknown-keyword -xzf tools/apk-tools-static.apk -C tools sbin/apk.static
+          tools/sbin/apk.static --version
+
+      - name: Prepare APK signing key
+        env:
+          APK_SIGN_KEY_B64: ${{ secrets.MAOFAN_APK_SIGN_KEY }}
+        run: sh scripts/prepare-apk-signing-key.sh
+
+      - name: Build OpenWrt 25.12+ .apk packages
+        run: |
+          python3 scripts/build-apk.py \
+            --apk "$PWD/tools/sbin/apk.static" \
+            --out release-assets \
+            --sign-key "$APK_SIGN_KEY" \
+            --verify-key "$APK_PUB_KEY"
+          cp "$APK_PUB_KEY" release-assets/maofan-apk.pub
+
+      - name: Generate SHA256SUMS.txt & APK installation notes
+        run: |
+          PKG_VERSION="$(sed -n 's/^PKG_VERSION:=//p' packages/luci-theme-maofan/Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' packages/luci-theme-maofan/Makefile)"
+          KEY_ID="$(tools/sbin/apk.static adbdump release-assets/maofan-data-*.apk 2>/dev/null | sed -n 's/^# sig v00 h[0-9a-f][0-9a-f] \([0-9a-f]\{32\}\).*/\1/p' | head -n 1)"
+          [ -n "$KEY_ID" ] || { echo "failed to read APK signing key ID"; exit 1; }
+          sh scripts/apk-install-note.sh "$PKG_VERSION" "$KEY_ID" > release-assets/APK-INSTALL.txt
+          sh scripts/release-notes.sh "$PKG_VERSION" "$KEY_ID" > "$RUNNER_TEMP/RELEASE-NOTES.md"
+          (cd release-assets && sha256sum *_all.ipk *-${PKG_VERSION}.apk maofan-stun-linux-* > SHA256SUMS.txt)
           cat release-assets/SHA256SUMS.txt
+          head -n 20 release-assets/APK-INSTALL.txt
+
+      - name: Remove APK signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/maofan-apk-sign.pem"
 
       - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: maofan-release-assets
           path: release-assets/*
@@ -76,13 +116,25 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          TAG="${{ inputs.tag }}"
+          PKG_VERSION="$(sed -n 's/^PKG_VERSION:=//p' packages/luci-theme-maofan/Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' packages/luci-theme-maofan/Makefile)"
+          TAG="$INPUT_TAG"
           if [ -z "$TAG" ]; then
             TAG="${GITHUB_REF#refs/tags/}"
           fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$'; then
+            echo "::error::fork release tags must look like v1.3.0-r1; got: $TAG"
+            exit 1
+          fi
+          if [ "$TAG" != "v${PKG_VERSION}" ]; then
+            echo "::error::tag $TAG does not match package version v${PKG_VERSION}"
+            exit 1
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/RELEASE-NOTES.md"
           else
-            gh release create "$TAG" release-assets/* --title "$TAG" --generate-notes
+            gh release create "$TAG" release-assets/* --title "$TAG" --notes-file "$RUNNER_TEMP/RELEASE-NOTES.md" --target "$GITHUB_SHA"
           fi
