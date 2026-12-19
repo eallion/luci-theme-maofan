@@ -62,7 +62,9 @@ jobs:
           set -eu
           git fetch origin feat/apk
           git checkout -B feat/apk origin/feat/apk
-          git merge --no-edit main
+          # Keep fork-owned files (scripts/, docs/, .github/) when they conflict.
+          # Upstream changes without conflicts are still merged into feat/apk.
+          git merge --no-edit -X ours main
           git push origin feat/apk
 
       - name: Resolve package version

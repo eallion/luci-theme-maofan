@@ -127,7 +127,8 @@ permissions:
 
 ## 失败情况
 
-- **合并冲突**：`git merge` 失败，工作流停止。需要本地解决冲突后手动 push，再重新触发。
+- **合并冲突**：`Sync feat/apk` 使用 `-X ours` 处理内容冲突，保留本仓库的 `scripts/`、`.github/workflows/`、`docs/`，非冲突的上游代码照常合入。修改/删除冲突仍会失败，需要手动处理。
+- **不会向上游 PR**：工作流只 `fetch upstream`，所有 push 都只到 `origin`，不会向 huladabang 提交任何内容。
 - **分支保护**：使用 `SYNC_TOKEN`。
 - **版本不匹配**：例如上游 tag 是 `v1.3.1`，但同步后的 Makefile 还是 `1.3.0`，工作流会报错。检查是否真的合并了上游代码。
 - **build dispatch 没有运行**：检查 `actions: write` 权限、feat/apk 上是否存在 `build-release.yml`。
