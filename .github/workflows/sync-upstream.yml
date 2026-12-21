@@ -67,16 +67,10 @@ jobs:
           git merge --no-edit -X ours main
           git push origin feat/apk
 
-      - name: Resolve package version
+      - name: Resolve release tag
         id: version
         run: |
-          PKG_VERSION="$(sed -n 's/^PKG_VERSION:=//p' packages/luci-theme-maofan/Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' packages/luci-theme-maofan/Makefile)"
-          UPSTREAM_BASE="${UPSTREAM_TAG#v}"
-          if [ "$UPSTREAM_BASE" != "${PKG_VERSION%-r*}" ]; then
-            echo "::error::upstream tag $UPSTREAM_TAG does not match package version $PKG_VERSION"
-            exit 1
-          fi
-          echo "tag=v${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${UPSTREAM_TAG}-r1" >> "$GITHUB_OUTPUT"
 
       - name: Dispatch build on feat/apk
         env:

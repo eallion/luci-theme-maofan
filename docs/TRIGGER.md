@@ -10,7 +10,7 @@ changedetection / 外部 webhook
      -> 把 main 合并到 feat/apk，并 push 到本仓库
      -> workflow_dispatch 触发 feat/apk 上的 build-release.yml
         -> 构建 IPK / APK / STUN
-        -> 创建或更新 Release v<包版本>
+        -> 创建或更新 Release v<上游版本>-r1
 ```
 
 直接推送 `v1.3.0-r1` tag 仍然可以只触发构建，不经过同步流程。
@@ -81,7 +81,7 @@ json:$.tag_name
 3. push main 到本仓库
 4. 把 main 合并到 feat/apk
 5. push feat/apk 到本仓库
-6. 从 feat/apk 的 `packages/*/Makefile` 计算包版本，例如 `1.3.0-r1`
+6. 直接用上游 tag 生成本仓库发布版本，例如上游 `v1.3.3` 对应 `v1.3.3-r1`；不再比对 Makefile 里的包版本
 7. 用 `workflow_dispatch` 触发 feat/apk 上的 `build-release.yml`，传入 `v1.3.0-r1`
 
 构建 workflow 不直接监听 `repository_dispatch`，由同步 workflow 显式触发。
@@ -130,7 +130,7 @@ permissions:
 - **合并冲突**：`Sync feat/apk` 使用 `-X ours` 处理内容冲突，保留本仓库的 `scripts/`、`.github/workflows/`、`docs/`，非冲突的上游代码照常合入。修改/删除冲突仍会失败，需要手动处理。
 - **不会向上游 PR**：工作流只 `fetch upstream`，所有 push 都只到 `origin`，不会向 huladabang 提交任何内容。
 - **分支保护**：使用 `SYNC_TOKEN`。
-- **版本不匹配**：例如上游 tag 是 `v1.3.1`，但同步后的 Makefile 还是 `1.3.0`，工作流会报错。检查是否真的合并了上游代码。
+- **版本来源**：Release 版本以触发 tag 为准；即使上游某个 Makefile 忘记升级版本号，也不会阻塞本仓库构建。
 - **build dispatch 没有运行**：检查 `actions: write` 权限、feat/apk 上是否存在 `build-release.yml`。
 - **HTTP 403 Resource not accessible by integration**：先看日志中的 `dispatching build in ...`。
   - 必须是 `eallion/luci-theme-maofan`，不能是 `huladabang/luci-theme-maofan`
@@ -153,4 +153,4 @@ git push origin v1.3.0-r1
 gh workflow run build-release.yml --ref feat/apk -f tag=v1.3.0-r1
 ```
 
-工作流会校验 tag 与 feat/apk 的包版本一致后构建并发布。
+工作流会直接以该 tag 的版本（去掉开头的 `v`）构建三个 IPK/APK 并发布，不再比对 Makefile 版本。

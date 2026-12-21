@@ -21,6 +21,32 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Resolve release version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          else
+            TAG=""
+          fi
+          if [ -n "$TAG" ] && ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$'; then
+            echo "::error::fork release tags must look like v1.3.0-r1; got: $TAG"
+            exit 1
+          fi
+          if [ -n "$TAG" ]; then
+            PKG_VERSION="${TAG#v}"
+          else
+            PKG_VERSION="$(sed -n 's/^PKG_VERSION:=//p' packages/luci-theme-maofan/Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' packages/luci-theme-maofan/Makefile)"
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "PKG_VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
+          echo "release tag: ${TAG:-<none>}, package version: $PKG_VERSION"
+
       - name: Install Zig 0.13.0 (musl cross-compiler)
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/zig.tar.xz" \
@@ -63,7 +89,7 @@ jobs:
 
       - name: Build OpenWrt .ipk packages
         run: |
-          python3 scripts/build-ipk.py
+          python3 scripts/build-ipk.py --version "$PKG_VERSION"
           python3 tests/check_packages.py
           cp dist/*_all.ipk release-assets/
 
@@ -87,13 +113,13 @@ jobs:
           python3 scripts/build-apk.py \
             --apk "$PWD/tools/sbin/apk.static" \
             --out release-assets \
+            --version "$PKG_VERSION" \
             --sign-key "$APK_SIGN_KEY" \
             --verify-key "$APK_PUB_KEY"
           cp "$APK_PUB_KEY" release-assets/maofan-apk.pub
 
       - name: Generate SHA256SUMS.txt & APK installation notes
         run: |
-          PKG_VERSION="$(sed -n 's/^PKG_VERSION:=//p' packages/luci-theme-maofan/Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' packages/luci-theme-maofan/Makefile)"
           KEY_ID="$(tools/sbin/apk.static adbdump release-assets/maofan-data-*.apk 2>/dev/null | sed -n 's/^# sig v00 h[0-9a-f][0-9a-f] \([0-9a-f]\{32\}\).*/\1/p' | head -n 1)"
           [ -n "$KEY_ID" ] || { echo "failed to read APK signing key ID"; exit 1; }
           sh scripts/apk-install-note.sh "$PKG_VERSION" "$KEY_ID" > release-assets/APK-INSTALL.txt
@@ -119,17 +145,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
-          PKG_VERSION="$(sed -n 's/^PKG_VERSION:=//p' packages/luci-theme-maofan/Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' packages/luci-theme-maofan/Makefile)"
           TAG="$INPUT_TAG"
           if [ -z "$TAG" ]; then
             TAG="${GITHUB_REF#refs/tags/}"
           fi
           if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$'; then
             echo "::error::fork release tags must look like v1.3.0-r1; got: $TAG"
-            exit 1
-          fi
-          if [ "$TAG" != "v${PKG_VERSION}" ]; then
-            echo "::error::tag $TAG does not match package version v${PKG_VERSION}"
             exit 1
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then

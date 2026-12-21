@@ -99,21 +99,12 @@ def die(message: str):
 
 
 def package_version() -> str:
-	versions = set()
-	releases = set()
-	for makefile in sorted((ROOT / "packages").glob("*/Makefile")):
-		text = makefile.read_text(encoding="utf-8")
-		match = re.search(r"^PKG_VERSION:=(.+)$", text, re.MULTILINE)
-		if not match:
-			continue
-		versions.add(match.group(1).strip())
-		match = re.search(r"^PKG_RELEASE:=(.+)$", text, re.MULTILINE)
-		if not match:
-			continue
-		releases.add(match.group(1).strip())
-	if len(versions) != 1 or len(releases) != 1:
-		die(f"expected one PKG_VERSION/PKG_RELEASE across packages/*/Makefile, got {versions} / {releases}")
-	return f"{versions.pop()}-r{releases.pop()}"
+	text = (ROOT / "packages" / "luci-theme-maofan" / "Makefile").read_text(encoding="utf-8")
+	version = re.search(r"^PKG_VERSION:=(.+)$", text, re.MULTILINE)
+	release = re.search(r"^PKG_RELEASE:=(.+)$", text, re.MULTILINE)
+	if not version or not release:
+		die("missing PKG_VERSION/PKG_RELEASE in packages/luci-theme-maofan/Makefile")
+	return f"{version.group(1).strip()}-r{release.group(1).strip()}"
 
 
 def is_executable(relative: Path) -> bool:
@@ -355,9 +346,10 @@ def main() -> None:
 	parser.add_argument("--out", default=str(ROOT / "dist-apk"), help="output directory")
 	parser.add_argument("--sign-key", required=True, help="PEM private key used to sign the packages")
 	parser.add_argument("--verify-key", required=True, help="PEM public key used to verify the packages")
+	parser.add_argument("--version", help="package version, e.g. 1.3.3-r1")
 	args = parser.parse_args()
 
-	version = package_version()
+	version = args.version or package_version()
 	out = Path(args.out).resolve()
 	out.mkdir(parents=True, exist_ok=True)
 

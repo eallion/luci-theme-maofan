@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build architecture-independent opkg packages without an SDK. Native APKs: use SDK Makefiles."""
 from pathlib import Path
+import argparse
 import io
 import re
 import tarfile
@@ -12,32 +13,26 @@ OUT = ROOT / 'dist'
 OUT.mkdir(exist_ok=True)
 BUILD_MTIME = int(time.time())
 
-
-def package_version():
-	versions = set()
-	releases = set()
-	for makefile in sorted((ROOT / 'packages').glob('*/Makefile')):
-		text = makefile.read_text(encoding='utf-8')
-		version = re.search(r'^PKG_VERSION:=(.+)$', text, re.MULTILINE)
-		release = re.search(r'^PKG_RELEASE:=(.+)$', text, re.MULTILINE)
-		if version:
-			versions.add(version.group(1).strip())
-		if release:
-			releases.add(release.group(1).strip())
-	if len(versions) != 1 or len(releases) != 1:
-		raise SystemExit(
-			f'expected one PKG_VERSION/PKG_RELEASE across packages/*/Makefile, got {versions} / {releases}'
-		)
-	return f'{versions.pop()}-r{releases.pop()}'
-
-
-VERSION = package_version()
-
 DEPS = {
 	'maofan-data': 'ucode, ucode-mod-fs, ucode-mod-ubus, ucode-mod-uci, rpcd',
 	'luci-app-maofan': 'luci-base, maofan-data',
 	'luci-theme-maofan': 'luci-base',
 }
+
+
+def package_version():
+	text = (ROOT / 'packages' / 'luci-theme-maofan' / 'Makefile').read_text(encoding='utf-8')
+	version = re.search(r'^PKG_VERSION:=(.+)$', text, re.MULTILINE)
+	release = re.search(r'^PKG_RELEASE:=(.+)$', text, re.MULTILINE)
+	if not version or not release:
+		raise SystemExit('missing PKG_VERSION/PKG_RELEASE in packages/luci-theme-maofan/Makefile')
+	return f'{version.group(1).strip()}-r{release.group(1).strip()}'
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--version', help='package version, e.g. 1.3.3-r1')
+args = parser.parse_args()
+VERSION = args.version or package_version()
 
 DESCRIPTIONS = {
 	'maofan-data': 'MaoFan OpenWrt telemetry collector, STUN NAT probe and static IP backend',

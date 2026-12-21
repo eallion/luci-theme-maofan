@@ -6,7 +6,7 @@
 - 使用本项目自己的 ECDSA P-521（`secp521r1`）密钥签名，不使用 OpenWrt 官方密钥。
 - Release 中同时发布 `maofan-apk.pub`。
 - 用户首次安装时把公钥放入 `/etc/apk/keys/`，之后 `apk add` 会自动校验签名。
-- 包名和版本与 `packages/*/Makefile` 保持一致，便于以后被官方包替换。
+- Release 版本以触发 tag 为准（例如 `v1.3.3-r1`），三个 IPK/APK 使用同一个版本；本地单独运行构建脚本时默认读取 `packages/luci-theme-maofan/Makefile`。
 - 本仓库的 Release tag 使用 `v<版本>-r<发布号>`，例如 `v1.3.0-r1`，避免与上游的 `v1.3.0` 冲突。
 - 不搭建 APK 仓库；GitHub Release 只提供安装包，不提供 `apk upgrade` 软件源。
 
