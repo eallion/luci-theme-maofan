@@ -96,11 +96,8 @@ jobs:
       - name: Install apk-tools (OpenWrt 25.12+ package format)
         run: |
           mkdir -p tools
-          curl -fsSL --retry 3 --retry-delay 5 \
-            -o tools/apk-tools-static.apk \
-            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.12-r0.apk
-          echo "fcae260cc4d023fa49bb1f525e9acfd784fdce79d1f32aaf2d794835ada02932  tools/apk-tools-static.apk" | sha256sum -c -
-          tar --warning=no-unknown-keyword -xzf tools/apk-tools-static.apk -C tools sbin/apk.static
+          docker run --rm -v "$PWD/tools:/out" alpine:3.23 sh -c \
+            'apk add --no-cache apk-tools-static && mkdir -p /out/sbin && cp /sbin/apk.static /out/sbin/apk.static'
           tools/sbin/apk.static --version
 
       - name: Prepare APK signing key
