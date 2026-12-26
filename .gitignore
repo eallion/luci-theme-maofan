@@ -1,7 +1,6 @@
-tests/core-runtime.mjs
-__pycache__/
-screenshots/
 dist/
-reference/
-preview/
+dist-apk/
+release-assets/
+tools/
+__pycache__/
 .DS_Store
