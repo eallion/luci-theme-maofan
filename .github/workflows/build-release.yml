@@ -3,47 +3,122 @@ name: Build maofan-stun & Release Assets
 on:
   push:
     tags:
-      - 'v*'
+      - 'v*-r*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to upload assets to (optional, e.g. v1.0.0)'
+        description: 'Fork release tag, e.g. v1.3.4-r1 (leave empty unless building an existing tag)'
         required: false
         default: ''
+      upstream_tag:
+        description: 'Upstream tag to sync before build, e.g. v1.3.4 (optional)'
+        required: false
+        default: ''
+  repository_dispatch:
+    types: [maofan-release]
 
 permissions:
   contents: write
+
+concurrency:
+  group: maofan-release
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Update upstream submodule
+        if: github.event_name == 'repository_dispatch' || inputs.upstream_tag != ''
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
+          INPUT_UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+        run: |
+          set -eu
+          if [ "$EVENT_NAME" = "repository_dispatch" ]; then
+            TAG="$DISPATCH_TAG"
+          else
+            TAG="$INPUT_UPSTREAM_TAG"
+          fi
+          TAG="$(printf '%s' "$TAG" | tr -d '"' | tr -d '\r' | sed 's/^ *//;s/ *$//')"
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::upstream tag must look like v1.3.4; got: $TAG"
+            exit 1
+          fi
+          echo "UPSTREAM_TAG=$TAG" >> "$GITHUB_ENV"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C upstream fetch https://github.com/huladabang/luci-theme-maofan.git \
+            "+refs/tags/${TAG}:refs/tags/${TAG}"
+          git -C upstream checkout --detach "${TAG}"
+          git add upstream
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: sync upstream ${TAG}"
+            git push origin HEAD:feat/apk
+          fi
+          echo "RELEASE_TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Resolve release version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "${UPSTREAM_TAG:-}" ]; then
+            TAG="${UPSTREAM_TAG}-r1"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          else
+            TAG=""
+          fi
+          if [ -n "$TAG" ] && ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$'; then
+            echo "::error::fork release tags must look like v1.3.4-r1; got: $TAG"
+            exit 1
+          fi
+          if [ -n "$TAG" ]; then
+            PKG_VERSION="${TAG#v}"
+          else
+            PKG_VERSION="$(sed -n 's/^PKG_VERSION:=//p' upstream/packages/luci-theme-maofan/Makefile)-r$(sed -n 's/^PKG_RELEASE:=//p' upstream/packages/luci-theme-maofan/Makefile)"
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "PKG_VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
+          echo "release tag: ${TAG:-<none>}, package version: $PKG_VERSION"
 
       - name: Install Zig 0.13.0 (musl cross-compiler)
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.13.0
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/zig.tar.xz" \
+            https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz
+          echo "d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/zig-linux-x86_64-0.13.0" >> "$GITHUB_PATH"
 
       - name: Run unit tests & lint
         run: |
-          sh -n install.sh
-          sh -n packages/maofan-data/root/usr/libexec/maofan-upgrade.sh
-          node --check packages/luci-app-maofan/htdocs/luci-static/resources/maofan/core.js
-          node --check packages/luci-app-maofan/htdocs/luci-static/resources/maofan/dashboard.js
-          node --check packages/luci-app-maofan/htdocs/luci-static/resources/maofan/overlays.js
-          node --check packages/luci-app-maofan/htdocs/luci-static/resources/view/maofan/overview.js
-          node --check packages/luci-theme-maofan/htdocs/luci-static/maofan/theme.js
-          node --check packages/luci-theme-maofan/htdocs/luci-static/resources/menu-maofan.js
-          python3 scripts/check-js.py
-          node --test tests/core.test.mjs
+          sh -n upstream/install.sh
+          sh -n upstream/packages/maofan-data/root/usr/libexec/maofan-upgrade.sh
+          node --check upstream/packages/luci-app-maofan/htdocs/luci-static/resources/maofan/core.js
+          node --check upstream/packages/luci-app-maofan/htdocs/luci-static/resources/maofan/dashboard.js
+          node --check upstream/packages/luci-app-maofan/htdocs/luci-static/resources/maofan/overlays.js
+          node --check upstream/packages/luci-app-maofan/htdocs/luci-static/resources/view/maofan/overview.js
+          node --check upstream/packages/luci-theme-maofan/htdocs/luci-static/maofan/theme.js
+          node --check upstream/packages/luci-theme-maofan/htdocs/luci-static/resources/menu-maofan.js
+          python3 upstream/scripts/check-js.py
+          node --test upstream/tests/core.test.mjs
 
       - name: Build static musl maofan-stun for all OpenWrt architectures
         run: |
           mkdir -p release-assets
           CFLAGS="-Os -s -static -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections"
-          SRC="packages/maofan-stun/src/maofan-stun.c"
+          SRC="upstream/packages/maofan-stun/src/maofan-stun.c"
 
           zig cc -target aarch64-linux-musl   $CFLAGS "$SRC" -o release-assets/maofan-stun-linux-arm64
           zig cc -target x86_64-linux-musl    $CFLAGS "$SRC" -o release-assets/maofan-stun-linux-amd64
@@ -58,31 +133,59 @@ jobs:
           file release-assets/maofan-stun-linux-*
           ls -lh release-assets/maofan-stun-linux-*
 
-      - name: Build OpenWrt .ipk packages & SHA256SUMS.txt
+      - name: Install apk-tools (OpenWrt 25.12+ package format)
         run: |
-          python3 scripts/build-ipk.py
-          python3 tests/check_packages.py
-          cp dist/*_all.ipk release-assets/
-          (cd release-assets && sha256sum *_all.ipk maofan-stun-linux-* > SHA256SUMS.txt)
+          mkdir -p tools
+          docker run --rm -v "$PWD/tools:/out" alpine:3.23 sh -c \
+            'apk add --no-cache apk-tools-static && mkdir -p /out/sbin && cp /sbin/apk.static /out/sbin/apk.static'
+          tools/sbin/apk.static --version
+
+      - name: Prepare APK signing key
+        env:
+          APK_SIGN_KEY_B64: ${{ secrets.MAOFAN_APK_SIGN_KEY }}
+        run: sh scripts/prepare-apk-signing-key.sh
+
+      - name: Build OpenWrt 25.12+ .apk packages
+        run: |
+          python3 scripts/build-apk.py \
+            --apk "$PWD/tools/sbin/apk.static" \
+            --out release-assets \
+            --version "$PKG_VERSION" \
+            --sign-key "$APK_SIGN_KEY" \
+            --verify-key "$APK_PUB_KEY"
+          cp "$APK_PUB_KEY" release-assets/maofan-apk.pub
+
+      - name: Generate SHA256SUMS.txt & APK installation notes
+        run: |
+          KEY_ID="$(tools/sbin/apk.static adbdump release-assets/maofan-data-*.apk 2>/dev/null | sed -n 's/^# sig v00 h[0-9a-f][0-9a-f] \([0-9a-f]\{32\}\).*/\1/p' | head -n 1)"
+          [ -n "$KEY_ID" ] || { echo "failed to read APK signing key ID"; exit 1; }
+          sh scripts/release-notes.sh "$PKG_VERSION" "$KEY_ID" > "$RUNNER_TEMP/RELEASE-NOTES.md"
+          (cd release-assets && sha256sum *-${PKG_VERSION}.apk maofan-stun-linux-* > SHA256SUMS.txt)
           cat release-assets/SHA256SUMS.txt
 
+      - name: Remove APK signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/maofan-apk-sign.pem"
+
       - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: maofan-release-assets
           path: release-assets/*
 
       - name: Upload assets to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != '' || inputs.upstream_tag != '' || github.event_name == 'repository_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          TAG="${{ inputs.tag }}"
-          if [ -z "$TAG" ]; then
-            TAG="${GITHUB_REF#refs/tags/}"
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$'; then
+            echo "::error::fork release tags must look like v1.3.4-r1; got: $TAG"
+            exit 1
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/RELEASE-NOTES.md"
           else
-            gh release create "$TAG" release-assets/* --title "$TAG" --generate-notes
+            gh release create "$TAG" release-assets/* --title "$TAG" --notes-file "$RUNNER_TEMP/RELEASE-NOTES.md" --target "${RELEASE_TARGET:-$GITHUB_SHA}"
           fi
