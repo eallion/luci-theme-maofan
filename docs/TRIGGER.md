@@ -3,16 +3,27 @@
 `feat/apk` 是默认分支，只保留打包脚本、overlay、workflow 和文档。上游源码通过 git submodule `upstream/` 引入。
 
 ```text
-changedetection / 外部 webhook
-  -> repository_dispatch (maofan-release)
+每日定时 / changedetection / 外部 webhook / 手动触发
   -> build-release.yml（feat/apk）
+     -> check job 检查是否需要构建
      -> 更新 upstream 子模块到上游 tag
      -> commit + push feat/apk（仅子模块指针变化）
      -> 构建 APK / STUN
      -> 创建或更新 Release v<上游版本>-r1
+     -> 邮件通知（仅上游更新构建）
 ```
 
 没有单独的同步 workflow，`build-release.yml` 同时负责同步、构建和发布。
+
+## 每日定时检查
+
+UTC 14:17（北京时间 22:17，美国太平洋时间 06:17 / 东部时间 09:17）检查一次上游最新版本 tag：
+
+- 上游有新的 `vX.Y.Z` tag，且本仓库没有对应 `vX.Y.Z-r1` Release：进入构建、发布和邮件通知
+- 已存在对应 Release：跳过构建，不产出任何包，也不发送邮件
+- 检查失败（如网络异常）：不构建
+
+定时任务只在默认分支 `feat/apk` 上运行。
 
 ## changedetection 通知 Body
 
@@ -51,8 +62,11 @@ json:$.tag_name
 3. 提交子模块指针并 push `origin feat/apk`
 4. 生成发布 tag：上游 `v1.3.4` 对应 `v1.3.4-r1`
 5. 构建 APK / STUN 并创建 Release
+6. 发送邮件通知
 
-`workflow_dispatch` 可选填写 `upstream_tag`，效果同上；只填 `tag` 时直接按现有子模块构建指定版本。
+`workflow_dispatch` 可选填写 `upstream_tag`，效果同上；只填 `tag` 时直接按现有子模块构建指定版本，不发邮件。
+
+定时任务走 `check` job：先检查上游最新 tag，仅在存在未发布的新版本时运行 `build` job。
 
 ## 手动触发
 
@@ -95,6 +109,19 @@ permissions:
 - classic PAT：`repo`
 
 工作流优先使用 `SYNC_TOKEN`，没有时回退到 `GITHUB_TOKEN`。
+
+## 邮件通知
+
+上游更新构建并发布成功后发送邮件。需要配置以下仓库 Secret：
+
+- `MAIL_SERVER`：SMTP 服务器，如 `smtp.gmail.com`
+- `MAIL_PORT`：可选，465（SSL）或 587（STARTTLS），默认 465
+- `MAIL_USERNAME`：SMTP 用户名
+- `MAIL_PASSWORD`：SMTP 密码或应用专用密码
+- `MAIL_TO`：收件人，多个地址用英文逗号分隔
+- `MAIL_FROM`：可选，发件人，默认使用 `MAIL_USERNAME`
+
+仅在 `repository_dispatch`、手动填写 `upstream_tag` 或定时检查发现新版本并成功发布时发送；手动只构建已有 `tag`、或定时检查无更新时不发送。邮件发送失败会使 workflow 标记为失败。
 
 ## 失败情况
 

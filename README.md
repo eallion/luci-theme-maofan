@@ -107,6 +107,7 @@ chmod 0755 /usr/libexec/maofan-stun
 
 触发方式：
 
+- 每日定时检查：UTC 14:17（北京时间 22:17 / 美国太平洋时间 06:17 / 东部时间 09:17）；仅上游有新版本且未发布对应 Release 时构建
 - `repository_dispatch`：事件类型 `maofan-release`，payload 带 `client_payload.tag`
 - `workflow_dispatch`：可选 `upstream_tag`
 - tag push：`v<版本>-r1`
@@ -133,6 +134,9 @@ gh workflow run build-release.yml --ref feat/apk -f upstream_tag=v1.3.4
 - Secret `MAOFAN_APK_SIGN_KEY`：EC P-521 私钥 Base64
 - 可选 Secret `SYNC_TOKEN`：分支保护时用于 push submodule 指针
 - `GITHUB_TOKEN` 需要 `contents: write`
+- 邮件通知 Secret：`MAIL_SERVER`、`MAIL_USERNAME`、`MAIL_PASSWORD`、`MAIL_TO`，可选 `MAIL_PORT`、`MAIL_FROM`
+
+上游更新构建并发布成功后发送邮件；无更新或手动只构建已有 tag 时不发送。
 
 ## 本地开发
 

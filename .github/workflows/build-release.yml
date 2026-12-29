@@ -16,6 +16,9 @@ on:
         default: ''
   repository_dispatch:
     types: [maofan-release]
+  schedule:
+    # UTC 14:17 = Beijing 22:17, US Pacific 06:17, US Eastern 09:17
+    - cron: '17 14 * * *'
 
 permissions:
   contents: write
@@ -25,7 +28,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.detect.outputs.should_build }}
+      upstream_tag: ${{ steps.detect.outputs.upstream_tag }}
+    steps:
+      - name: Detect upstream release
+        id: detect
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
+          INPUT_UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+        run: |
+          set -eu
+          case "$EVENT_NAME" in
+            schedule)
+              latest="$(git ls-remote --tags https://github.com/huladabang/luci-theme-maofan.git 'refs/tags/v*' \
+                | sed -n 's#.*refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$#\1#p' \
+                | sort -V | tail -n 1)"
+              if [ -z "$latest" ]; then
+                echo "::error::failed to detect upstream release tag"
+                exit 1
+              fi
+              fork_tag="${latest}-r1"
+              if gh release view "$fork_tag" >/dev/null 2>&1; then
+                echo "upstream latest: $latest; $fork_tag already released; skip build"
+                echo "should_build=false" >> "$GITHUB_OUTPUT"
+                echo "upstream_tag=" >> "$GITHUB_OUTPUT"
+              else
+                echo "upstream latest: $latest; building $fork_tag"
+                echo "should_build=true" >> "$GITHUB_OUTPUT"
+                echo "upstream_tag=$latest" >> "$GITHUB_OUTPUT"
+              fi
+              ;;
+            repository_dispatch)
+              echo "should_build=true" >> "$GITHUB_OUTPUT"
+              printf 'upstream_tag=%s\n' "$DISPATCH_TAG" >> "$GITHUB_OUTPUT"
+              ;;
+            workflow_dispatch)
+              echo "should_build=true" >> "$GITHUB_OUTPUT"
+              if [ -n "$INPUT_UPSTREAM_TAG" ]; then
+                printf 'upstream_tag=%s\n' "$INPUT_UPSTREAM_TAG" >> "$GITHUB_OUTPUT"
+              else
+                echo "upstream_tag=" >> "$GITHUB_OUTPUT"
+              fi
+              ;;
+            *)
+              echo "should_build=true" >> "$GITHUB_OUTPUT"
+              echo "upstream_tag=" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
   build:
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -35,19 +94,12 @@ jobs:
           token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Update upstream submodule
-        if: github.event_name == 'repository_dispatch' || inputs.upstream_tag != ''
+        if: needs.check.outputs.upstream_tag != ''
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
-          INPUT_UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+          TARGET_TAG: ${{ needs.check.outputs.upstream_tag }}
         run: |
           set -eu
-          if [ "$EVENT_NAME" = "repository_dispatch" ]; then
-            TAG="$DISPATCH_TAG"
-          else
-            TAG="$INPUT_UPSTREAM_TAG"
-          fi
-          TAG="$(printf '%s' "$TAG" | tr -d '"' | tr -d '\r' | sed 's/^ *//;s/ *$//')"
+          TAG="$(printf '%s' "$TARGET_TAG" | tr -d '"' | tr -d '\r' | sed 's/^ *//;s/ *$//')"
           if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "::error::upstream tag must look like v1.3.4; got: $TAG"
             exit 1
@@ -67,6 +119,7 @@ jobs:
 
       - name: Resolve release version
         env:
+          UPSTREAM_TAG: ${{ needs.check.outputs.upstream_tag }}
           INPUT_TAG: ${{ inputs.tag }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
@@ -174,7 +227,7 @@ jobs:
           path: release-assets/*
 
       - name: Upload assets to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != '' || inputs.upstream_tag != '' || github.event_name == 'repository_dispatch'
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != '' || inputs.upstream_tag != '' || github.event_name == 'repository_dispatch' || github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -189,3 +242,24 @@ jobs:
           else
             gh release create "$TAG" release-assets/* --title "$TAG" --notes-file "$RUNNER_TEMP/RELEASE-NOTES.md" --target "${RELEASE_TARGET:-$GITHUB_SHA}"
           fi
+
+      - name: Notify by email
+        if: success() && needs.check.outputs.upstream_tag != ''
+        uses: dawidd6/action-send-mail@v25
+        with:
+          server_address: ${{ secrets.MAIL_SERVER }}
+          server_port: ${{ secrets.MAIL_PORT || '465' }}
+          secure: ${{ (secrets.MAIL_PORT || '465') == '465' }}
+          require_tls: ${{ (secrets.MAIL_PORT || '465') != '465' }}
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          from: ${{ secrets.MAIL_FROM || secrets.MAIL_USERNAME }}
+          to: ${{ secrets.MAIL_TO }}
+          subject: "[luci-theme-maofan] 已发布 ${{ needs.check.outputs.upstream_tag }}-r1"
+          body: |
+            上游 ${{ needs.check.outputs.upstream_tag }} 的 APK 已构建并发布。
+
+            Release: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.check.outputs.upstream_tag }}-r1
+            Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            资产：三个 APK、maofan-apk.pub、SHA256SUMS.txt、maofan-stun 二进制。
