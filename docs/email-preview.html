@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MaoFan 新版本已就绪</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f5f6fa;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f5f6fa">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:100%;background-color:#ffffff;border:1px solid #e6e8ef;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="height:4px;line-height:4px;font-size:0;background-color:#6366f1;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:36px 40px 32px;">
+              <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;color:#6366f1;">
+                版本发布
+              </div>
+              <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:24px;font-weight:700;color:#111827;line-height:1.35;margin-top:8px;">
+                MaoFan 新版本已就绪
+              </div>
+              <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:13px;color:#6b7280;line-height:1.6;margin-top:6px;">
+                ${REPOSITORY} · 适用于 OpenWrt / ImmortalWrt 25.12+
+              </div>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;background-color:#f8f9ff;border:1px solid #e0e7ff;border-radius:12px;">
+                <tr>
+                  <td style="padding:18px 20px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td width="44%" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;">
+                          <div style="font-size:12px;color:#6b7280;margin-bottom:6px;">上游版本</div>
+                          <span style="display:inline-block;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:14px;color:#3730a3;background-color:#eef2ff;border:1px solid #e0e7ff;padding:5px 10px;border-radius:999px;">${UPSTREAM_TAG}</span>
+                        </td>
+                        <td width="12%" align="center" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:16px;color:#9ca3af;">
+                          →
+                        </td>
+                        <td width="44%" align="right" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;">
+                          <div style="font-size:12px;color:#6b7280;margin-bottom:6px;">发布版本</div>
+                          <span style="display:inline-block;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:14px;color:#ffffff;background-color:#4f46e5;padding:5px 10px;border-radius:999px;">${RELEASE_TAG}</span>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.8;color:#374151;">
+                上游新版本已完成签名打包，可直接从本仓库 Release 下载安装。构建基于固定上游 tag，产物附带公钥和校验清单。
+              </p>
+
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
+                <tr>
+                  <td>
+                    <a href="${RELEASE_URL}"
+                       style="display:inline-block;background-color:#4f46e5;color:#ffffff;text-decoration:none;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;font-weight:600;padding:12px 22px;border-radius:999px;">
+                      下载 Release
+                    </a>
+                  </td>
+                  <td style="padding-left:16px;">
+                    <a href="${RUN_URL}"
+                       style="display:inline-block;color:#4f46e5;text-decoration:none;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;font-weight:600;padding:12px 4px;">
+                      查看构建日志 →
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <div style="margin-top:32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:13px;font-weight:700;color:#111827;">
+                本次包含
+              </div>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px;">
+                <tr>
+                  <td width="18" valign="top" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;color:#a5b4fc;padding:6px 0;">•</td>
+                  <td style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;color:#374151;padding:6px 0;">maofan-data-${PKG_VERSION}.apk</td>
+                </tr>
+                <tr>
+                  <td width="18" valign="top" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;color:#a5b4fc;padding:6px 0;">•</td>
+                  <td style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;color:#374151;padding:6px 0;">luci-app-maofan-${PKG_VERSION}.apk</td>
+                </tr>
+                <tr>
+                  <td width="18" valign="top" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;color:#a5b4fc;padding:6px 0;">•</td>
+                  <td style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;color:#374151;padding:6px 0;">luci-theme-maofan-${PKG_VERSION}.apk</td>
+                </tr>
+                <tr>
+                  <td width="18" valign="top" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;color:#a5b4fc;padding:6px 0;">•</td>
+                  <td style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;color:#374151;padding:6px 0;">maofan-apk.pub · SHA256SUMS.txt</td>
+                </tr>
+                <tr>
+                  <td width="18" valign="top" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:14px;color:#a5b4fc;padding:6px 0;">•</td>
+                  <td style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;color:#374151;padding:6px 0;">maofan-stun-linux-*（可选）</td>
+                </tr>
+              </table>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;background-color:#f9fafb;border:1px solid #eef0f4;border-radius:12px;">
+                <tr>
+                  <td style="padding:18px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;">
+                    <div style="font-size:13px;font-weight:700;color:#111827;margin-bottom:8px;">默认更安静</div>
+                    <div style="font-size:13px;line-height:1.8;color:#4b5563;">
+                      关闭自动 NAT / STUN / DoH 探测；使用本地壁纸，不加载远程图片；关闭自动更新检查，升级源指向本仓库。
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:12px;line-height:1.7;color:#9ca3af;">
+                APK 使用 ECDSA P-521 签名。安装前可用 SHA256SUMS.txt 校验文件，并由公钥校验 APK 签名。
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#fafbfc;border-top:1px solid #eef0f4;padding:18px 40px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:12px;color:#9ca3af;line-height:1.6;">
+              由 GitHub Actions 自动发送 ·
+              <a href="${REPOSITORY_URL}" style="color:#6b7280;text-decoration:none;">${REPOSITORY}</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

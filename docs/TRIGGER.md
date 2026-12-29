@@ -123,6 +123,8 @@ permissions:
 
 仅在 `repository_dispatch`、手动填写 `upstream_tag` 或定时检查发现新版本并成功发布时发送；手动只构建已有 `tag`、或定时检查无更新时不发送。邮件发送失败会使 workflow 标记为失败。
 
+邮件 HTML 模板位于 `docs/email-preview.html`，使用 `${UPSTREAM_TAG}`、`${RELEASE_TAG}`、`${PKG_VERSION}`、`${REPOSITORY}`、`${REPOSITORY_URL}`、`${RELEASE_URL}`、`${RUN_URL}` 占位符，由 workflow 在发送前用 `envsubst` 渲染。
+
 ## 失败情况
 
 - **子模块更新失败**：上游 tag 不存在或网络异常。

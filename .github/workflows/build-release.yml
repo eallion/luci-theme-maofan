@@ -243,6 +243,27 @@ jobs:
             gh release create "$TAG" release-assets/* --title "$TAG" --notes-file "$RUNNER_TEMP/RELEASE-NOTES.md" --target "${RELEASE_TARGET:-$GITHUB_SHA}"
           fi
 
+      - name: Render email notification
+        if: needs.check.outputs.upstream_tag != ''
+        env:
+          UPSTREAM_TAG: ${{ needs.check.outputs.upstream_tag }}
+          REPOSITORY: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -eu
+          export RELEASE_TAG="$TAG"
+          export PKG_VERSION="$PKG_VERSION"
+          export REPOSITORY_URL="$SERVER_URL/$REPOSITORY"
+          export RELEASE_URL="$SERVER_URL/$REPOSITORY/releases/tag/$TAG"
+          export RUN_URL="$SERVER_URL/$REPOSITORY/actions/runs/$RUN_ID"
+          envsubst '${UPSTREAM_TAG} ${RELEASE_TAG} ${PKG_VERSION} ${REPOSITORY} ${REPOSITORY_URL} ${RELEASE_URL} ${RUN_URL}' \
+            < docs/email-preview.html > "$RUNNER_TEMP/email.html"
+          if grep -q '\${' "$RUNNER_TEMP/email.html"; then
+            echo "::error::unrendered email template variable"
+            exit 1
+          fi
+
       - name: Notify by email
         if: success() && needs.check.outputs.upstream_tag != ''
         uses: dawidd6/action-send-mail@v25
@@ -256,10 +277,5 @@ jobs:
           from: ${{ secrets.MAIL_FROM || secrets.MAIL_USERNAME }}
           to: ${{ secrets.MAIL_TO }}
           subject: "[luci-theme-maofan] 已发布 ${{ needs.check.outputs.upstream_tag }}-r1"
-          body: |
-            上游 ${{ needs.check.outputs.upstream_tag }} 的 APK 已构建并发布。
-
-            Release: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.check.outputs.upstream_tag }}-r1
-            Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-            资产：三个 APK、maofan-apk.pub、SHA256SUMS.txt、maofan-stun 二进制。
+          body: "上游 ${{ needs.check.outputs.upstream_tag }} 的 APK 已构建并发布。"
+          html_body: file://${{ runner.temp }}/email.html
